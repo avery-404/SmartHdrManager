@@ -78,6 +78,8 @@ namespace SmartHdrManager
         public bool IncludeBrowsers { get; init; }
         public bool IncludePlayers { get; init; }
         public bool FullscreenOnly { get; init; }
+        // AutoHDR：串流 app（名稱 -> AppUserModelID 開頭），開著就算在播 HDR，不必全螢幕
+        public IReadOnlyDictionary<string, string> StreamingApps { get; init; } = new Dictionary<string, string>();
         public bool AllowSdr { get; init; }
         public ICollection<string> HdrOnly { get; init; } = Array.Empty<string>();   // Apps tab: "only HDR videos"
         public string HdrToken { get; init; } = string.Empty;
@@ -113,6 +115,7 @@ namespace SmartHdrManager
             public string Process;
             public string Title;
             public bool IsBrowser;
+            public string? Streaming;   // AutoHDR：串流 app 的名稱
         }
 
         private readonly List<WindowInfo> _windows = new();
@@ -123,7 +126,7 @@ namespace SmartHdrManager
         public VideoCandidate? Find(VideoScanOptions o)
         {
             Playing.Clear();
-            if (!o.IncludeBrowsers && !o.IncludePlayers) return null;
+            if (!o.IncludeBrowsers && !o.IncludePlayers && o.StreamingApps.Count == 0) return null;
 
             long now = Environment.TickCount64;
             if (now - _namesClearedAt > 60000) { _names.Clear(); _namesClearedAt = now; }   // PIDs get reused
@@ -137,13 +140,18 @@ namespace SmartHdrManager
             foreach (var w in _windows)
             {
                 bool fullscreen = Native.IsFullscreen(w.Hwnd);
-                if (o.FullscreenOnly && !fullscreen) continue;
+                if (o.FullscreenOnly && !fullscreen && w.Streaming == null) continue;
 
                 VideoKind? kind = null;
                 string source = string.Empty;
                 bool reported = false;
 
-                if (w.IsBrowser)
+                if (w.Streaming != null)
+                {
+                    // AutoHDR: HDR must be on before the service picks its stream
+                    kind = VideoKind.Hdr; source = $"{w.Streaming} app is open"; reported = true;
+                }
+                else if (w.IsBrowser)
                 {
                     if (o.HdrToken.Length > 0 && w.Title.Contains(o.HdrToken, StringComparison.OrdinalIgnoreCase))
                     {
@@ -229,8 +237,9 @@ namespace SmartHdrManager
 
                 bool browser = o.IncludeBrowsers && o.Browsers.Contains(name);
                 bool player = !browser && o.IncludePlayers && o.Players.Contains(name);
-                if (browser || player)
-                    _windows.Add(new WindowInfo { Hwnd = hWnd, Pid = pid, Process = name, Title = _sb.ToString(), IsBrowser = browser });
+                string? streaming = o.StreamingApps.Count > 0 ? StreamingApps.Match(hWnd, pid, o.StreamingApps) : null;
+                if (browser || player || streaming != null)
+                    _windows.Add(new WindowInfo { Hwnd = hWnd, Pid = pid, Process = name, Title = _sb.ToString(), IsBrowser = browser, Streaming = streaming });
                 return true;
             }, IntPtr.Zero);
         }
