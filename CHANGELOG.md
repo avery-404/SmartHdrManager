@@ -1,5 +1,11 @@
 # Changelog
 
+## AutoHDR fork – unreleased
+
+- 遊戲與其他非影片來源跟著自己的視窗切 HDR（`GameFollow.cs`）；記住每款遊戲上次在哪台螢幕。/ Games and other non-video sources follow their own window (`GameFollow.cs`); each game's last screen is remembered.
+- 「Launch with HDR」勾多台螢幕時只等一台。/ "Launch with HDR" waits for one screen when several are turned on.
+- 拿掉程式內更新與每週檢查。/ In-app updates and the weekly check are removed.
+
 ## 3.0.1 – 2026-11
 
 Thanks to [la773](https://github.com/la773) for the feature requests [#13](https://github.com/VantaCode420/SmartHdrManager/issues/13) and [#14](https://github.com/VantaCode420/SmartHdrManager/issues/14).

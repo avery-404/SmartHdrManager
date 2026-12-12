@@ -347,7 +347,14 @@ namespace SmartHdrManager
                 if (File.Exists(HdrEngine.ConfigPath))
                 {
                     var c = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(HdrEngine.ConfigPath));
-                    if (c != null) return new MonitorFilter(c.OnlyPrimaryMonitor, c.SelectedMonitors);
+                    if (c != null)
+                    {
+                        var enabled = new MonitorFilter(c.OnlyPrimaryMonitor, c.SelectedMonitors);
+                        // AutoHDR：勾了多台時，和主程式用同一套猜測（主螢幕優先），只處理那一台
+                        if (HdrController.ResolveTargetKeys(enabled).Count <= 1) return enabled;
+                        string? key = HdrEngine.GuessMonitor(enabled, null);
+                        return key == null ? enabled : new MonitorFilter(true, new[] { key });
+                    }
                 }
             }
             catch { }

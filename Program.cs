@@ -28,9 +28,6 @@ namespace SmartHdrManager
         private string _lastTooltip = string.Empty;
 
         // Weekly update check (Settings › Updates, off by default): first look a minute after the start
-        private const int UpdateCheckEveryMs = 6 * 3600 * 1000;
-        private long _nextUpdateCheckMs = Environment.TickCount64 + 60000;
-        private bool _updateCheckRunning;
 
         public TrayAppContext(HdrEngine engine, EventWaitHandle showEvent, CommandEvents commands, CliCommand startCommand, bool startHidden,
                               bool justUpdated)
@@ -222,13 +219,6 @@ namespace SmartHdrManager
             while (_engine.TryTakeNotification(out string noteTitle, out string noteText))
                 _tray.ShowBalloon(noteTitle, noteText);
 
-            // Weekly update check, only if turned on (Settings › Updates)
-            if (Environment.TickCount64 >= _nextUpdateCheckMs)
-            {
-                _nextUpdateCheckMs = Environment.TickCount64 + UpdateCheckEveryMs;
-                _ = AutoCheckForUpdateAsync();
-            }
-
             // Only does anything if the app was built as a console exe (see ConsoleWindowHider)
             ConsoleWindowHider.HideIfMinimized();
 
@@ -264,44 +254,6 @@ namespace SmartHdrManager
                 form.HiddenToTray -= OnFormHidden;
                 form.AllowExit();
                 form.Dispose();
-            }
-        }
-
-        /// <summary>
-        /// "Check for updates automatically": at most once a week, only a notification – nothing is downloaded or
-        /// installed without you (Settings › Updates › Check for updates). Each new version is mentioned once.
-        /// </summary>
-        private async Task AutoCheckForUpdateAsync()
-        {
-            if (_updateCheckRunning || _exiting) return;
-            bool enabled = _engine.Read(c => c.CheckForUpdatesAutomatically);
-            DateTime? last = _engine.Read(c => c.LastUpdateCheckUtc);
-            if (!enabled || (last != null && DateTime.UtcNow - last.Value < TimeSpan.FromDays(7))) return;
-
-            _updateCheckRunning = true;
-            try
-            {
-                var info = await Updater.CheckAsync(CancellationToken.None);
-                _engine.Update(c => c.LastUpdateCheckUtc = DateTime.UtcNow);
-                if (!info.IsNewer)
-                {
-                    _engine.Log("UPDATE", $"Weekly check: {Updater.CurrentVersionText} is the latest version.");
-                    return;
-                }
-                bool alreadyMentioned = string.Equals(_engine.Read(c => c.LastNotifiedVersion), info.VersionText, StringComparison.OrdinalIgnoreCase);
-                _engine.Log("UPDATE", $"Weekly check: version {info.VersionText} is available (Settings › Updates › Check for updates).");
-                if (alreadyMentioned || _exiting) return;
-                _engine.Update(c => c.LastNotifiedVersion = info.VersionText);
-                _tray.ShowBalloon($"Smart HDR Manager {info.VersionText} is available",
-                    "Open the app › Settings › Updates › Check for updates to install it.");
-            }
-            catch (Exception ex)
-            {
-                _engine.Log("UPDATE", $"Weekly update check failed: {ex.Message}");
-            }
-            finally
-            {
-                _updateCheckRunning = false;
             }
         }
 

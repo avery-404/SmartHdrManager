@@ -140,6 +140,8 @@ namespace SmartHdrManager
             // HDR library games whose exe location is known: process name -> the game's install folder(s) and exe(s). A
             // process with the same name that runs from somewhere else is another program (e.g. two unrelated "game.exe").
             public readonly Dictionary<string, (string[] Folders, string[] Exes)> GameFolders;
+            // AutoHDR：行程名稱 -> 同一款遊戲的所有行程名稱（找遊戲視窗用）
+            public readonly Dictionary<string, string[]> GameSiblings;
 
             public Snapshot(AppConfig c)
             {
@@ -222,6 +224,7 @@ namespace SmartHdrManager
                 VideoRevertMs = Math.Clamp(c.VideoHdrRevertSeconds, 0, MaxVideoRevertSeconds) * 1000L;
                 VideoApps = new HashSet<string>(Browsers.Concat(LocalPlayers), Cmp);
                 GameFolders = BuildGameFolders(c, HdrGames);
+                GameSiblings = BuildGameSiblings(c, HdrGames);
             }
 
             /// <summary>
@@ -1774,8 +1777,13 @@ namespace SmartHdrManager
                 ResetVideo();   // automation switched off in Settings
             }
 
+            // AutoHDR：影片以外的來源（主要是遊戲）也只切自己視窗所在的那台（GameFollow.cs）
+            MonitorFilter? followTarget = null;
+            if (shouldEnableHdr && videoTarget == null) followTarget = FollowTarget(s, now, procName, backgroundBrowser);
+            else if (!shouldEnableHdr && !_hdrAny) ResetFollow();
+
             // Video HDR switches only the monitor the video is on; move HDR there (or back) if needed
-            if (SyncTarget(s, now, videoTarget, shouldEnableHdr, canAttempt)) return;
+            if (SyncTarget(s, now, videoTarget ?? followTarget, shouldEnableHdr, canAttempt)) return;
 
             // What wants HDR right now (stable while the same game / video runs, e.g. also when you alt-tab)
             string demand;
@@ -2351,12 +2359,17 @@ namespace SmartHdrManager
             if (!canAttempt) return true;
 
             var off = HdrController.ResolveTargetKeys(Target(s));
-            off.ExceptWith(HdrController.ResolveTargetKeys(desired ?? s.Monitors));
+            var wanted = HdrController.ResolveTargetKeys(desired ?? s.Monitors);
+            // AutoHDR：新目標完全是另一台、而且它的 HDR 本來就開著（不是本程式開的）：之後不替使用者關掉
+            bool newAlreadyOn = desired != null && !off.Overlaps(wanted) &&
+                                HdrController.QueryHdrState(desired, out _, out bool allNewOn) && allNewOn;
+            off.ExceptWith(wanted);
             _videoTarget = desired;
             Interlocked.Exchange(ref _forceHdrQuery, 1);
             if (off.Count > 0)
             {
                 TurnHdrOff("HDR moves to another monitor", new MonitorFilter(true, off), s.ReloadProfile, partial: true);
+                if (newAlreadyOn) _hdrOnByApp = false;
                 return true;
             }
             RefreshHdrState(s, now);
@@ -3521,7 +3534,12 @@ namespace SmartHdrManager
                 else if (OverrideMode == HdrOverride.ForceSdr)
                     Log("HDR", $"'{procName}' added – HDR stays off while SDR is forced (tray menu).");
                 else
-                    TurnHdrOn($"'{procName}' added via hotkey", GetSnapshot().Monitors);
+                {
+                    // AutoHDR：只開前景遊戲那一台
+                    var snapshot = GetSnapshot();
+                    if (!_hdrAny) _videoTarget = ForegroundTarget(snapshot);
+                    TurnHdrOn($"'{procName}' added via hotkey", Target(snapshot));
+                }
             }
             return true;
         }
@@ -3548,7 +3566,7 @@ namespace SmartHdrManager
             if (fromHotkey)
             {
                 System.Media.SystemSounds.Hand.Play();
-                TurnHdrOff($"'{procName}' ignored via hotkey", GetSnapshot().Monitors, reload);
+                TurnHdrOff($"'{procName}' ignored via hotkey", Target(GetSnapshot()), reload);
             }
         }
 
@@ -3776,6 +3794,7 @@ namespace SmartHdrManager
             c.HdrVideoKeywords ??= new List<string>();
             c.ForceSdrApps ??= new List<string>();
             c.SelectedMonitors ??= new List<string>();
+            c.GameMonitors ??= new Dictionary<string, string>();
             c.LibraryGames ??= new List<LibraryGame>();
             c.HdrPlayerPaths ??= new List<string>();
             c.RenoDxManualOff ??= new List<string>();

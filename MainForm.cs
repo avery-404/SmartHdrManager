@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -86,8 +86,6 @@ namespace SmartHdrManager
             ? "Needs a Windows HDR Calibration profile (Microsoft Store). Switch on your HDR games in the Games tab."
             : "Needs Windows 11: this Windows does not have the colour-profile functions.";
         private readonly ToggleSwitch _swAutoUpdate = new();
-        private ModernButton? _checkUpdatesButton;
-        private SettingText? _updateDesc;
         private readonly Stepper _fallback = new() { Minimum = 0, Maximum = 30 };
 
         // Video & RTX HDR
@@ -451,7 +449,7 @@ namespace SmartHdrManager
             var monitors = _engine.GetMonitors();
             int hdrMonitors = monitors.Count(m => m.HdrSupported);
             Section("Monitors", hdrMonitors > 1
-                ? "Only these displays switch. Playing on another screen? Turn that one on too."
+                ? "Turn on every screen you play on: only the one showing the game or video switches."
                 : "Which displays switch to HDR.");
             foreach (var monitor in monitors)
             {
@@ -517,14 +515,9 @@ namespace SmartHdrManager
             Add(SettingRow("Reload color profile", "Re-applies your calibration after HDR (may need admin rights).", _swColorProfile), 68);
             Add(SettingRow("Refresh apps", "Fixes Chrome & co. looking dim after HDR.", _swRefreshApps), 68);
 
-            // ---- Updates ----
-            Section("Updates", "Connects to GitHub only to check for updates. Nothing about you is sent.");
-            _checkUpdatesButton = new ModernButton { Glyph = Theme.GlyphRefresh, Text = "Check for updates", AutoSize = true };
-            _checkUpdatesButton.Click += async (_, _) => await OnCheckForUpdatesAsync();
-            var updateRow = SettingRow($"Version {Updater.CurrentVersionText}  ({Updater.BuildDescription})", "Installs a new version with one click.", _checkUpdatesButton);
-            _updateDesc = RowDescription(updateRow);
-            Add(updateRow, 68);
-            Add(SettingRow("Check automatically", "Once a week – only tells you, never installs by itself.", _swAutoUpdate), 68);
+            // ---- About ----
+            // AutoHDR：拿掉程式內更新。上游的更新會下載原版 exe 蓋掉本分支的改動。
+            Section("About", $"AutoHDR fork of Smart HDR Manager {Updater.CurrentVersionText}. In-app updates are removed.");
 
             // ---- Advanced ----
             Section("Advanced", "Settings file, log and reset.");
@@ -2461,60 +2454,6 @@ namespace SmartHdrManager
         }
 
         // ---- Check for updates (Settings › Updates) ----
-        private bool _checkingUpdates;
-
-        private async Task OnCheckForUpdatesAsync()
-        {
-            if (_checkingUpdates) return;
-            _checkingUpdates = true;
-            var button = _checkUpdatesButton;
-            if (button != null)
-            {
-                button.Enabled = false;
-                button.Text = "Checking…";
-            }
-            try
-            {
-                var info = await Updater.CheckAsync(System.Threading.CancellationToken.None);
-                _engine.Update(c => c.LastUpdateCheckUtc = DateTime.UtcNow);
-                if (IsDisposed) return;
-                if (!info.IsNewer)
-                {
-                    _engine.Log("UPDATE", $"Version {Updater.CurrentVersionText} is the latest version.");
-                    if (_updateDesc != null) _updateDesc.Text = $"Up to date ✓  (checked {DateTime.Now:HH:mm})";
-                    return;
-                }
-
-                _engine.Log("UPDATE", $"Version {info.VersionText} is available.");
-                if (_updateDesc != null) _updateDesc.Text = $"Version {info.VersionText} is available.";
-                bool restart;
-                using (var dlg = new UpdateDialog(info, _engine, _windowIcon))
-                {
-                    dlg.ShowDialog(this);
-                    restart = dlg.RestartRequested;
-                }
-                // The new version has been started and waits for this one: exit after this click has been handled
-                if (restart && !IsDisposed) BeginInvoke(new Action(_exitApp));
-            }
-            catch (Exception ex)
-            {
-                _engine.Log("UPDATE", $"Update check failed: {ex.Message}");
-                if (!IsDisposed)
-                {
-                    if (_updateDesc != null) _updateDesc.Text = "Could not check for updates – see the Log tab.";
-                    MessageBox.Show(this, $"Could not check for updates:\n{ex.Message}", "Check for updates", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            }
-            finally
-            {
-                _checkingUpdates = false;
-                if (button != null && !button.IsDisposed)
-                {
-                    button.Enabled = true;
-                    button.Text = "Check for updates";
-                }
-            }
-        }
 
         private void OpenInNotepad(string path)
         {

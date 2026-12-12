@@ -1,5 +1,25 @@
 # Smart HDR Manager
 
+## AutoHDR 分支（fork）
+
+這是 [VantaCode420/SmartHdrManager](https://github.com/VantaCode420/SmartHdrManager)（MIT 授權）的分支，目標是做到像手機、電視那樣：只在播 HDR 內容時開，而且只開正在播放的那台螢幕。
+
+與上游的差異：
+- **遊戲跟著視窗切 HDR：** 在 *Settings › Monitors* 勾選的螢幕之中，只切遊戲視窗所在的那一台；視窗移到另一台，HDR 跟著搬過去。要跟隨的螢幕都要勾。只勾一台時行為與上游相同。
+- **拿掉程式內更新：** 上游更新會把本分支蓋掉。
+
+以下為上游原本的說明。
+
+## AutoHDR fork
+
+A fork of [VantaCode420/SmartHdrManager](https://github.com/VantaCode420/SmartHdrManager) (MIT) that aims to behave like phones and TVs: HDR only while HDR content plays, and only on the screen that shows it.
+
+Differences from upstream:
+- **Games follow their window:** among the screens switched on under *Settings › Monitors*, only the one showing the game is switched; move the window and HDR moves with it. Turn on every screen it should follow you to. With one screen turned on, behaviour is unchanged.
+- **In-app updates removed:** an upstream update would overwrite this fork.
+
+The upstream description follows.
+
 Turns Windows HDR on automatically when you need it – HDR games, HDR videos on YouTube, local videos in your video player (including SDR videos with NVIDIA RTX Video HDR) – and back to SDR when you are done. It lives in the system tray.
 
 **New in 3.0.1:** windows remember their size and position, all dialogs can be resized, *Shadow lift* for Always-HDR, creative apps can keep SDR after you switch away (or until they close), and smoother window resizing.
