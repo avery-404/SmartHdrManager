@@ -9,6 +9,7 @@
 - **自動勾選支援 HDR 的遊戲：** 依 [PCGamingWiki](https://www.pcgamingwiki.com/) 條目判斷遊戲庫裡哪些遊戲原生支援 HDR（需裝模組的不算），每週更新，結果存本機。只送出遊戲名稱，不需帳號。手動關掉的遊戲不會被重新打開。開關在 *Games* 分頁。
 - **兩台螢幕同時播影片：** 兩台都切 HDR，不會因為切換焦點而只剩一台。
 - **串流 app 開著就先切 HDR：** Netflix 這類服務在開始播放時就決定給不給 HDR，所以 app 視窗開著（沒最小化）就先切它所在的螢幕。清單在 `config.json` 的 `StreamingApps`（Netflix；Disney+、Prime Video、Apple TV 尚未實測）。需要 *HDR for videos* 開著。
+- **看 HDR 圖片時切 HDR：** 「相片」開著 HDR 圖片（手機的增益圖照片、JXR、EXR、PQ/HLG 的 AVIF/HEIC/PNG）時切它所在的螢幕；一般照片不切。「相片」能否把每種格式都顯示成 HDR 由它決定，目前只確認 JXR 可觸發。清單在 `config.json` 的 `HdrImageViewers`。
 - **拿掉程式內更新：** 上游更新會把本分支蓋掉。
 
 以下為上游原本的說明。
@@ -22,6 +23,7 @@ Differences from upstream:
 - **HDR games are switched on automatically:** library games that [PCGamingWiki](https://www.pcgamingwiki.com/) lists with native HDR (mod-only support does not count) use HDR, checked weekly and cached locally. Only game names are sent; no account needed. Games you switch off stay off. Switch: *Games* tab.
 - **Videos on two screens:** both get HDR, instead of HDR jumping to whichever window has focus.
 - **HDR before streaming apps play:** services like Netflix pick HDR or SDR when playback starts, so HDR is switched on for the app's screen as soon as its window is open (not minimised). List: `StreamingApps` in `config.json` (Netflix; Disney+, Prime Video and Apple TV are untested). Needs *HDR for videos* on.
+- **HDR for HDR photos:** HDR is switched on while Photos shows an HDR image (phone gain-map photos, JXR, EXR, PQ/HLG AVIF/HEIC/PNG); ordinary photos are left alone. Whether Photos renders each format in HDR is up to Photos; only triggering with JXR has been verified. List: `HdrImageViewers` in `config.json`.
 - **In-app updates removed:** an upstream update would overwrite this fork.
 
 The upstream description follows.

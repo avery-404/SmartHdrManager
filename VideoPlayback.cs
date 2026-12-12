@@ -80,6 +80,8 @@ namespace SmartHdrManager
         public bool FullscreenOnly { get; init; }
         // AutoHDR：串流 app（名稱 -> AppUserModelID 開頭），開著就算在播 HDR，不必全螢幕
         public IReadOnlyDictionary<string, string> StreamingApps { get; init; } = new Dictionary<string, string>();
+        // AutoHDR：看圖軟體，只有開著 HDR 圖片時才算
+        public IReadOnlyDictionary<string, string> ImageViewers { get; init; } = new Dictionary<string, string>();
         public bool AllowSdr { get; init; }
         public ICollection<string> HdrOnly { get; init; } = Array.Empty<string>();   // Apps tab: "only HDR videos"
         public string HdrToken { get; init; } = string.Empty;
@@ -115,7 +117,7 @@ namespace SmartHdrManager
             public string Process;
             public string Title;
             public bool IsBrowser;
-            public string? Streaming;   // AutoHDR：串流 app 的名稱
+            public string? Forced;      // AutoHDR：不必全螢幕就要開 HDR 的原因（串流 app、HDR 圖片）
         }
 
         private readonly List<WindowInfo> _windows = new();
@@ -126,7 +128,7 @@ namespace SmartHdrManager
         public VideoCandidate? Find(VideoScanOptions o)
         {
             Playing.Clear();
-            if (!o.IncludeBrowsers && !o.IncludePlayers && o.StreamingApps.Count == 0) return null;
+            if (!o.IncludeBrowsers && !o.IncludePlayers && o.StreamingApps.Count == 0 && o.ImageViewers.Count == 0) return null;
 
             long now = Environment.TickCount64;
             if (now - _namesClearedAt > 60000) { _names.Clear(); _namesClearedAt = now; }   // PIDs get reused
@@ -140,16 +142,16 @@ namespace SmartHdrManager
             foreach (var w in _windows)
             {
                 bool fullscreen = Native.IsFullscreen(w.Hwnd);
-                if (o.FullscreenOnly && !fullscreen && w.Streaming == null) continue;
+                if (o.FullscreenOnly && !fullscreen && w.Forced == null) continue;
 
                 VideoKind? kind = null;
                 string source = string.Empty;
                 bool reported = false;
 
-                if (w.Streaming != null)
+                if (w.Forced != null)
                 {
-                    // AutoHDR: HDR must be on before the service picks its stream
-                    kind = VideoKind.Hdr; source = $"{w.Streaming} app is open"; reported = true;
+                    // AutoHDR: streaming app (HDR must be on before it picks its stream) or HDR photo
+                    kind = VideoKind.Hdr; source = w.Forced; reported = true;
                 }
                 else if (w.IsBrowser)
                 {
@@ -237,9 +239,14 @@ namespace SmartHdrManager
 
                 bool browser = o.IncludeBrowsers && o.Browsers.Contains(name);
                 bool player = !browser && o.IncludePlayers && o.Players.Contains(name);
-                string? streaming = o.StreamingApps.Count > 0 ? StreamingApps.Match(hWnd, pid, o.StreamingApps) : null;
-                if (browser || player || streaming != null)
-                    _windows.Add(new WindowInfo { Hwnd = hWnd, Pid = pid, Process = name, Title = _sb.ToString(), IsBrowser = browser, Streaming = streaming });
+                string title = _sb.ToString();
+                string? forced = null;
+                if (o.StreamingApps.Count > 0 && StreamingApps.Match(hWnd, pid, o.StreamingApps) is { } app)
+                    forced = $"{app} app is open";
+                else if (o.ImageViewers.Count > 0 && StreamingApps.Match(hWnd, pid, o.ImageViewers) != null && HdrImages.IsHdrPhoto(title))
+                    forced = $"HDR photo open: {title}";
+                if (browser || player || forced != null)
+                    _windows.Add(new WindowInfo { Hwnd = hWnd, Pid = pid, Process = name, Title = title, IsBrowser = browser, Forced = forced });
                 return true;
             }, IntPtr.Zero);
         }

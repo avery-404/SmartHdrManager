@@ -121,6 +121,8 @@ namespace SmartHdrManager
         public bool VideoHdrInPlayers { get; set; } = true;
         // AutoHDR：開著就先切 HDR 的串流 app（名稱 -> AppUserModelID 開頭）；清空即停用。需要「HDR for videos」開著
         public Dictionary<string, string> StreamingApps { get; set; } = SmartHdrManager.StreamingApps.Defaults();
+        // AutoHDR：看圖軟體開著 HDR 圖片時切 HDR（名稱 -> AppUserModelID 開頭）；清空即停用
+        public Dictionary<string, string> HdrImageViewers { get; set; } = HdrImages.DefaultViewers();
         // A video must play this long before HDR is switched on (ignores previews and short sounds)
         public int VideoHdrActivationSeconds { get; set; } = 2;
         // After the video stops / pauses: wait this long before going back to SDR (0 s – 5 min, 30 s max before 2.5.2)

@@ -117,6 +117,7 @@ namespace SmartHdrManager
             public readonly HashSet<string> LocalPlayers;
             public readonly string[] VideoKeywords;
             public readonly Dictionary<string, string> StreamingApps;   // AutoHDR
+            public readonly Dictionary<string, string> ImageViewers;    // AutoHDR
             public readonly string BrowserToken;
             public readonly bool EnableOnProcessStart, BrowserWindowed, RequireKeyword, ReloadProfile, KeepBrowserHdr, RefreshApps;
             public readonly int FallbackSeconds, TickMs;
@@ -231,6 +232,7 @@ namespace SmartHdrManager
                 VideoBrowsers = c.VideoHdrInBrowsers;
                 VideoPlayers = c.VideoHdrInPlayers;
                 StreamingApps = new Dictionary<string, string>(c.StreamingApps ?? new Dictionary<string, string>());
+                ImageViewers = new Dictionary<string, string>(c.HdrImageViewers ?? new Dictionary<string, string>());
                 VideoFullscreenOnly = VideoTriggers.Normalize(c.VideoHdrTrigger) == VideoTriggers.Fullscreen;
                 VideoBattery = c.VideoHdrDisableOnBattery;
                 VideoMode = VideoHdrModes.Normalize(c.VideoHdrMode);
@@ -2180,6 +2182,7 @@ namespace SmartHdrManager
                 IncludePlayers = s.VideoPlayers,
                 FullscreenOnly = s.VideoFullscreenOnly,
                 StreamingApps = s.StreamingApps,
+                ImageViewers = s.ImageViewers,
                 AllowSdr = allowSdr,
                 HdrOnly = s.HdrOnlyApps,
                 HdrToken = s.BrowserToken,
@@ -3820,6 +3823,7 @@ namespace SmartHdrManager
             c.RenoDxManualOff ??= new List<string>();
             c.PcgwHdr ??= new Dictionary<string, PcgwEntry>();
             c.StreamingApps ??= StreamingApps.Defaults();
+            c.HdrImageViewers ??= HdrImages.DefaultViewers();
 
             // Case-insensitive keys (process names), also after loading from JSON
             var options = new Dictionary<string, GameOptions>(StringComparer.OrdinalIgnoreCase);
