@@ -27,6 +27,7 @@ namespace SmartHdrManager
         private long _followPendingSinceMs;
         private long _nextFollowCheckMs;
         private int _followAllowedCount;     // 勾選且可用的螢幕數
+        private bool _followMoved;           // 接下來的「開 HDR」是搬螢幕造成的：當機提示不重新計時
 
         /// <summary>
         /// 這一輪要切的螢幕。回傳 null = 照原版（切 Settings › Monitors 勾選的全部）。
@@ -50,6 +51,7 @@ namespace SmartHdrManager
                 _followKey = game != null ? RememberedMonitor(game) : null;
                 _followSeen = false;
                 _followPendingKey = null;
+                _followMoved = false;
                 _nextFollowCheckMs = 0;
             }
 
@@ -98,6 +100,7 @@ namespace SmartHdrManager
             else
             {
                 _followPendingKey = null;
+                _followMoved = true;
                 Log("HDR", $"{(game != null ? $"'{game}'" : "The window")} moved to another monitor – HDR follows it.");
             }
 
@@ -113,6 +116,7 @@ namespace SmartHdrManager
             _followKey = null;
             _followSeen = false;
             _followPendingKey = null;
+            _followMoved = false;
             _nextFollowCheckMs = 0;   // 下一款遊戲一出現就立刻判斷，不能有空窗（空窗會退回「勾選的全部」）
         }
 
@@ -184,7 +188,7 @@ namespace SmartHdrManager
     /// <summary>找視窗在哪一台螢幕。只讀視窗清單與位置，不碰遊戲記憶體（反作弊安全）。</summary>
     internal static class GameWindows
     {
-        private const double MinMonitorShare = 0.25;   // 視窗至少佔螢幕這麼多才算數：小的啟動畫面、登入框忽略
+        private const double MinMonitorShare = 0.10;   // 視窗至少佔螢幕這麼多才算數：小的啟動畫面、登入框忽略（4K 上的 720p 視窗約 11%）
 
         /// <summary>這些行程的視窗中最大的那個所在的螢幕；找不到回傳 0。</summary>
         public static IntPtr FindMonitor(HashSet<int> pids) =>

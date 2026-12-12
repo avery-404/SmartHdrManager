@@ -1824,12 +1824,13 @@ namespace SmartHdrManager
                 {
                     string? game = _runningGame ?? (s.HdrGames.Contains(procName) && !_foregroundElsewhere ? procName : null);
                     TurnHdrOn(reason, Target(s));
-                    if (_hdrAll && game != null && !launchHold)
+                    if (_hdrAll && game != null && !launchHold && !_followMoved)
                     {
                         // Crash hint: remember when HDR came on for this game
                         _hdrOnForGame = game;
                         _hdrOnForGameAtMs = now;
                     }
+                    _followMoved = false;
                     if (videoTarget != null && _activeVideoNudge && _hdrAny)
                         ScheduleBrowserNudgeAfterHdrOn(Target(s), s.VideoApps);
                 }
