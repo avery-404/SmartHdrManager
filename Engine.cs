@@ -337,7 +337,6 @@ namespace SmartHdrManager
         private const int RtxRecheckMs = 60000;
         private readonly VideoPlaybackMonitor _video = new();
         private long _nextVideoCheckMs;
-        private VideoCandidate? _videoCandidate;     // latest raw detection (already checked against the monitor rules)
         private string? _pendingVideoKey;            // activation delay
         private long _pendingSinceMs;
         private bool _videoActive;                   // a video holds HDR (incl. the revert delay)
@@ -352,8 +351,7 @@ namespace SmartHdrManager
         private string? _videoBlockLogged;
         private string? _runningVideoBlocker;        // e.g. obs64 (process scan)
         private string? _runningAllBlocker;          // a recording app set to "No HDR" (process scan)
-        private IntPtr _checkedHwnd, _checkedMonitor;
-        private MonitorFilter? _checkedAllowed, _checkedTarget;
+        private MonitorFilter? _checkedAllowed;
         private string? _lastVideoProblem;
         private int _displaysChanged;
         private bool _onBattery;
@@ -1809,7 +1807,7 @@ namespace SmartHdrManager
             else if (launchHold) demand = "launch";
             else if (_externalHoldProcess != null) demand = "ext:" + _externalHoldProcess;
             else if (_followLauncher != null && _followHoldsHdr) demand = "follow:" + _followLauncher;
-            else if (videoTarget != null) demand = "video:" + _activeVideoKey + "|" + _activeVideoName;
+            else if (videoTarget != null) demand = VideoDemand;
             else demand = "focus:" + (backgroundBrowser ?? procName);
 
             // HDR was changed by you / another program: hands off until the demand changes
@@ -2065,19 +2063,20 @@ namespace SmartHdrManager
                 DetectVideo(s, now);
             }
 
-            var c = _videoCandidate;
+            var playing = _videoCandidates;
 
             // "SDR for this video": only that video is ignored. It ends when the same window shows another title (next
             // video / next file), or when the video has been gone as long as "Back to SDR after the video stops".
             if (_skippedHwnd != IntPtr.Zero)
             {
-                if (c != null && c.Hwnd == _skippedHwnd)
+                var skipped = playing.FirstOrDefault(x => x.Hwnd == _skippedHwnd);
+                if (skipped != null)
                 {
-                    string name = c.VideoName;
+                    string name = skipped.VideoName;
                     if (name.Length == 0 || _skippedName.Length == 0 || name == _skippedName)
                     {
                         _skipLostAtMs = -1;
-                        c = null;   // still the skipped video
+                        playing = playing.Where(x => x != skipped).ToList();   // still the skipped video
                     }
                     else
                     {
@@ -2092,6 +2091,7 @@ namespace SmartHdrManager
                 }
             }
 
+            var c = playing.FirstOrDefault();
             if (c != null)
             {
                 _videoLostAtMs = -1;
@@ -2102,10 +2102,10 @@ namespace SmartHdrManager
                     if (c.Key != _activeVideoKey)
                     {
                         _activeVideoKey = c.Key;
-                        _activeVideoTarget = _checkedTarget;
                         _activeVideoText = c.Describe();
                         _activeVideoNudge = c.Kind == VideoKind.Sdr;
-                        Log("VIDEO", $"Now playing: {_activeVideoText}");
+                        // AutoHDR：兩部影片之間切焦點不重複記錄
+                        if (!_videoScreens.ContainsKey(c.Hwnd)) Log("VIDEO", $"Now playing: {_activeVideoText}");
                     }
                 }
                 else
@@ -2124,7 +2124,6 @@ namespace SmartHdrManager
                         _videoSdrRequested = false;
                         _pendingVideoKey = null;
                         _activeVideoKey = c.Key;
-                        _activeVideoTarget = _checkedTarget;
                         _activeVideoText = c.Describe();
                         _activeVideoNudge = c.Kind == VideoKind.Sdr;
                         Log("VIDEO", $"Video playing: {_activeVideoText}");
@@ -2152,6 +2151,7 @@ namespace SmartHdrManager
             }
 
             if (!_videoActive) return false;
+            UpdateVideoTarget(playing, s, now);   // AutoHDR: every screen that is playing a video
             reason = _activeVideoText;
             target = _activeVideoTarget;
             return true;
@@ -2184,24 +2184,16 @@ namespace SmartHdrManager
                 HdrKeywords = s.VideoKeywords
             });
 
-            if (candidate != null)
+            // AutoHDR: screen lookups are cached until the displays or the monitor settings change
+            if (Interlocked.Exchange(ref _displaysChanged, 0) == 1 || !ReferenceEquals(_checkedAllowed, s.Monitors))
             {
-                // Which monitor? Only looked up again when the window, its monitor or the monitor settings change
-                if (Interlocked.Exchange(ref _displaysChanged, 0) == 1 || candidate.Hwnd != _checkedHwnd ||
-                    candidate.Monitor != _checkedMonitor || !ReferenceEquals(_checkedAllowed, s.Monitors))
-                {
-                    _checkedHwnd = candidate.Hwnd;
-                    _checkedMonitor = candidate.Monitor;
-                    _checkedAllowed = s.Monitors;
-                    string? key = HdrController.ResolveVideoMonitor(candidate.Monitor, s.Monitors, out string problem);
-                    _checkedTarget = key == null ? null : VideoFilter(key);
-                    if (key == null && problem != _lastVideoProblem)
-                        Log("VIDEO", $"{candidate.Describe()} – not switching: {problem}.");
-                    _lastVideoProblem = key == null ? problem : null;
-                }
-                if (_checkedTarget == null) candidate = null;
+                _videoMonitorKeys.Clear();
+                _videoScreens.Clear();
+                _videoScreenSet = string.Empty;
+                _checkedAllowed = s.Monitors;
             }
-            _videoCandidate = candidate;
+            _videoCandidates = candidate == null ? new List<VideoCandidate>()
+                             : _video.Playing.Where(x => VideoMonitorKey(x, s) != null).ToList();
         }
 
         private string? VideoBlockReason(Snapshot s, long now, string procName)
@@ -2334,7 +2326,9 @@ namespace SmartHdrManager
             _pendingVideoKey = null;
             _activeVideoKey = null;
             _videoLostAtMs = -1;
-            _videoCandidate = null;
+            _videoCandidates = new List<VideoCandidate>();
+            _videoScreens.Clear();
+            _videoScreenSet = string.Empty;
             _nextVideoCheckMs = 0;
         }
 
@@ -2910,11 +2904,17 @@ namespace SmartHdrManager
 
             CancelColorProfileReload();   // a reload must not run while we are going back into HDR
             bool always = AlwaysHdrRunning;
-            if (!_hdrAny && !always)
+            if (!always)
             {
-                // Remember how the displays looked in SDR, to check (and repair) them after switching back
-                try { _sdrBaseline = HdrController.CaptureColorState(monitors); }
-                catch { _sdrBaseline = null; }
+                // Remember how the displays looked in SDR, to check (and repair) them after switching back.
+                // AutoHDR: a second screen added while one is already in HDR gets its own entry.
+                try
+                {
+                    var fresh = HdrController.CaptureColorState(monitors);
+                    if (!_hdrAny || _sdrBaseline == null) _sdrBaseline = fresh;
+                    else _sdrBaseline.AddRange(fresh.Where(f => _sdrBaseline.All(b => b.Key != f.Key)).ToList());
+                }
+                catch { if (!_hdrAny) _sdrBaseline = null; }
             }
             bool ok = always ? SetCorrection(monitors, correctionOff: true, reason) : HdrController.SetHdrState(true, monitors);
             if (ok)

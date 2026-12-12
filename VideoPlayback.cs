@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -116,8 +117,12 @@ namespace SmartHdrManager
 
         private readonly List<WindowInfo> _windows = new();
 
+        // AutoHDR：這次掃描到的所有影片視窗，最優先的在最前面（多螢幕同時播放用，VideoMonitors.cs）
+        public List<VideoCandidate> Playing { get; } = new();
+
         public VideoCandidate? Find(VideoScanOptions o)
         {
+            Playing.Clear();
             if (!o.IncludeBrowsers && !o.IncludePlayers) return null;
 
             long now = Environment.TickCount64;
@@ -128,7 +133,6 @@ namespace SmartHdrManager
 
             IntPtr foreground = Native.GetForegroundWindow();
             bool audioSampled = false;
-            VideoCandidate? best = null;
 
             foreach (var w in _windows)
             {
@@ -199,9 +203,12 @@ namespace SmartHdrManager
                     Source = source,
                     Title = w.Title   // always set (GetWindowText result) – a "?? " here made the compiler warn above
                 };
-                if (best == null || Rank(candidate) > Rank(best)) best = candidate;
+                Playing.Add(candidate);
             }
-            return best;
+            var ordered = Playing.OrderByDescending(Rank).ToList();   // 同分維持原本的視窗順序
+            Playing.Clear();
+            Playing.AddRange(ordered);
+            return Playing.Count > 0 ? Playing[0] : null;
         }
 
         // The window in front wins, then HDR over SDR, then full screen over windowed
