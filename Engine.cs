@@ -161,6 +161,19 @@ namespace SmartHdrManager
                     }
                 }
 
+                // AutoHDR: games PCGamingWiki lists as HDR, same live rule as RenoDX (PcgwHdr.cs)
+                if (c.AutoHdrForPcgw)
+                {
+                    var pcgwOff = new HashSet<string>(c.RenoDxManualOff ?? new List<string>(), Cmp);
+                    foreach (var game in c.LibraryGames ?? new List<LibraryGame>())
+                    {
+                        if (pcgwOff.Contains(game.Id) || c.PcgwHdr == null ||
+                            !c.PcgwHdr.TryGetValue(game.Id, out var entry) || !PcgwClient.IsHdr(entry.Hdr)) continue;
+                        foreach (string p in game.Processes)
+                            if (!Ignored.Contains(p)) HdrGames.Add(p);
+                    }
+                }
+
                 // Apps tab (2.6): one mode per program; "off" = the program is not touched at all
                 ForceSdr = new HashSet<string>(Cmp);
                 Browsers = new HashSet<string>(Cmp);
@@ -526,6 +539,7 @@ namespace SmartHdrManager
                     HdrPlayerPaths = c.HdrPlayerPaths,
                     LauncherGames = c.LauncherGames,
                     AppRules = c.AppRules,                     // the Apps tab (like the games: your list, not a setting)
+                    PcgwHdr = c.PcgwHdr,                       // AutoHDR: cached lookups, not a setting
                     QuickExitCounts = c.QuickExitCounts,
                     LastUpdateCheckUtc = c.LastUpdateCheckUtc,
                     LastNotifiedVersion = c.LastNotifiedVersion,
@@ -779,6 +793,7 @@ namespace SmartHdrManager
                     changed = deleted.Count > 0 || JsonSerializer.Serialize(Config.LibraryGames) != JsonSerializer.Serialize(games);
                     Config.LibraryGames = games;
                     InvalidateSnapshot();
+                    UpdatePcgwInBackground();   // AutoHDR: only starts a task
 
                     // Icons for programs outside the libraries (and library games without an exe path):
                     // take exe locations Windows already knows (Game Bar list, program caches, installed apps)
@@ -902,7 +917,8 @@ namespace SmartHdrManager
         {
             foreach (var game in Config.LibraryGames)
             {
-                if (!game.RenoDx || !game.Processes.Any(p => processes.Contains(p, Cmp))) continue;
+                // AutoHDR: every library game, so the PCGamingWiki rule also respects a switch set by hand
+                if (!game.Processes.Any(p => processes.Contains(p, Cmp))) continue;
                 Config.RenoDxManualOff.RemoveAll(id => id.Equals(game.Id, StringComparison.OrdinalIgnoreCase));
                 if (!on) Config.RenoDxManualOff.Add(game.Id);
             }
@@ -3196,12 +3212,12 @@ namespace SmartHdrManager
                     {
                         Key = game.Id,
                         Name = game.Name,
-                        Subtitle = (procs.Count > 1 ? $"{game.Source}  ·  {procs[0]}.exe +{procs.Count - 1}" : $"{game.Source}  ·  {procs[0]}.exe") + renoDx,
+                        Subtitle = (procs.Count > 1 ? $"{game.Source}  ·  {procs[0]}.exe +{procs.Count - 1}" : $"{game.Source}  ·  {procs[0]}.exe") + renoDx + PcgwNote(game),
                         Processes = procs,
                         // library path, or one learned from the drive scan / a running game (e.g. Xbox games)
                         ExePath = game.ExePath ?? procs.Select(p => paths.TryGetValue(p, out var known) ? known : null)
                                                       .FirstOrDefault(p => p != null),
-                        Hdr = procs.Any(hdr.Contains) || RenoDxCovers(game, manualOff),
+                        Hdr = procs.Any(hdr.Contains) || RenoDxCovers(game, manualOff) || PcgwCovers(game, manualOff),
                         HasOptions = HasOptions(procs)
                     });
                 }
@@ -3799,6 +3815,7 @@ namespace SmartHdrManager
             c.LibraryGames ??= new List<LibraryGame>();
             c.HdrPlayerPaths ??= new List<string>();
             c.RenoDxManualOff ??= new List<string>();
+            c.PcgwHdr ??= new Dictionary<string, PcgwEntry>();
 
             // Case-insensitive keys (process names), also after loading from JSON
             var options = new Dictionary<string, GameOptions>(StringComparer.OrdinalIgnoreCase);

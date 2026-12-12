@@ -185,6 +185,11 @@ namespace SmartHdrManager
         // Library game ids of RenoDX games turned off by hand: the switch above does not apply to them
         public List<string> RenoDxManualOff { get; set; } = new();
 
+        // AutoHDR：PCGamingWiki 上支援 HDR 的遊戲自動用 HDR（PcgwHdr.cs）。手動關掉的遊戲一樣記在 RenoDxManualOff
+        public bool AutoHdrForPcgw { get; set; } = true;
+        // 查詢結果的本機快取（遊戲庫 id -> 結果）
+        public Dictionary<string, PcgwEntry> PcgwHdr { get; set; } = new();
+
         // ---- Always-HDR (Windows 11) ----
         // HDR stays on; SDR content gets a gamma 2.2 corrected copy of the calibration profile, HDR content the calibration
         // only. Off by default: Classic switching is unchanged.
@@ -223,6 +228,15 @@ namespace SmartHdrManager
 
         [JsonIgnore]
         public bool IsDefault => HdrDelaySeconds <= 0 && KeepHdrAfterExitSeconds <= 0;
+    }
+
+    /// <summary>AutoHDR：一款遊戲在 PCGamingWiki 的查詢結果。Hdr 空字串 = 找不到條目。</summary>
+    public sealed class PcgwEntry
+    {
+        public string Name { get; set; } = string.Empty;   // 查詢時的遊戲名稱（改名就重查）
+        public string Hdr { get; set; } = string.Empty;
+        public string Page { get; set; } = string.Empty;
+        public DateTime CheckedUtc { get; set; }
     }
 
     public sealed class LibraryGame

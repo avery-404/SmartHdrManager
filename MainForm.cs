@@ -64,6 +64,9 @@ namespace SmartHdrManager
         private readonly ToggleSwitch _swShowOthers = new();
         private readonly ToggleSwitch _swRenoDx = new();
         private readonly Label _renoDxCount = new();
+        // AutoHDR：PCGamingWiki 清單開關與統計
+        private readonly ToggleSwitch _swPcgw = new();
+        private readonly Label _pcgwCount = new();
         private readonly Stepper _minimumHdr = new() { Minimum = 0, Maximum = 120, Step = 5, ZeroText = "Off" };
         private readonly Stepper _shadowLift = new() { Minimum = 0, Maximum = 100, Step = 5, Suffix = " %", ZeroText = "Off" };
         private readonly List<(MonitorInfo Monitor, ToggleSwitch Switch)> _monitorSwitches = new();
@@ -273,8 +276,9 @@ namespace SmartHdrManager
 
         private Control BuildGamesPage()
         {
-            var page = new TableLayoutPanel { ColumnCount = 1, RowCount = 5, Margin = new Padding(0) };
+            var page = new TableLayoutPanel { ColumnCount = 1, RowCount = 6, Margin = new Padding(0) };
             page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            page.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));    // PCGamingWiki option (AutoHDR)
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));    // RenoDX option
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));    // hint + count
             page.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));    // search
@@ -307,7 +311,35 @@ namespace SmartHdrManager
             renoDxRow.Controls.Add(_renoDxCount, 0, 0);
             renoDxRow.Controls.Add(renoDxLabel, 1, 0);
             renoDxRow.Controls.Add(_swRenoDx, 2, 0);
-            page.Controls.Add(renoDxRow, 0, 0);
+            page.Controls.Add(renoDxRow, 0, 1);
+
+            // AutoHDR：PCGamingWiki 開關，版面比照上面的 RenoDX
+            const string pcgwTip = "Use HDR for library games PCGamingWiki lists as HDR (checked weekly; only game names are sent).\n" +
+                                   "Games you switch off yourself and Never HDR games are skipped.";
+            var pcgwRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
+            pcgwRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            pcgwRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            pcgwRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var pcgwLabel = new Label
+            {
+                Text = "PCGamingWiki HDR", Font = Theme.Small, ForeColor = Theme.Muted, AutoSize = true, Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleRight, Margin = new Padding(16, 0, 6, 0)
+            };
+            _pcgwCount.AutoSize = false;
+            _pcgwCount.AutoEllipsis = true;
+            _pcgwCount.Font = Theme.Small;
+            _pcgwCount.ForeColor = Theme.Muted;
+            _pcgwCount.Dock = DockStyle.Fill;
+            _pcgwCount.TextAlign = ContentAlignment.MiddleLeft;
+            _pcgwCount.Margin = new Padding(2, 0, 0, 0);
+            _swPcgw.Anchor = AnchorStyles.Right;
+            _swPcgw.Margin = new Padding(0);
+            _toolTip.SetToolTip(_swPcgw, pcgwTip);
+            _toolTip.SetToolTip(pcgwLabel, pcgwTip);
+            pcgwRow.Controls.Add(_pcgwCount, 0, 0);
+            pcgwRow.Controls.Add(pcgwLabel, 1, 0);
+            pcgwRow.Controls.Add(_swPcgw, 2, 0);
+            page.Controls.Add(pcgwRow, 0, 0);
 
             // Hint + count
             var hintRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = new Padding(0) };
@@ -334,7 +366,7 @@ namespace SmartHdrManager
             hintRow.Controls.Add(_gamesCount, 1, 0);
             hintRow.Controls.Add(othersLabel, 2, 0);
             hintRow.Controls.Add(_swShowOthers, 3, 0);
-            page.Controls.Add(hintRow, 0, 1);
+            page.Controls.Add(hintRow, 0, 2);
 
             // Search box: rounded field with a search icon
             var searchCard = new RoundedPanel
@@ -363,12 +395,12 @@ namespace SmartHdrManager
                 int x = S(40);
                 _search.SetBounds(x, Math.Max(0, (ch - _search.Height) / 2), Math.Max(0, searchCard.ClientSize.Width - x - S(12)), _search.Height);
             };
-            page.Controls.Add(searchCard, 0, 2);
+            page.Controls.Add(searchCard, 0, 3);
 
             // Game list card
             var listCard = new RoundedPanel { Radius = 12, BackColor = Theme.Surface, Dock = DockStyle.Fill, Margin = new Padding(0), Padding = new Padding(6) };
             listCard.Controls.Add(_games);
-            page.Controls.Add(listCard, 0, 3);
+            page.Controls.Add(listCard, 0, 4);
 
             // Actions
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0, 12, 0, 0), Padding = new Padding(0) };
@@ -392,7 +424,7 @@ namespace SmartHdrManager
                 b.Margin = new Padding(0, 0, 8, 0);
                 buttons.Controls.Add(b);
             }
-            page.Controls.Add(buttons, 0, 4);
+            page.Controls.Add(buttons, 0, 5);
 
             return page;
         }
@@ -739,6 +771,12 @@ namespace SmartHdrManager
             {
                 if (_loadingSettings) return;
                 _engine.Update(c => c.ShowOtherPrograms = _swShowOthers.Checked);
+                RebuildGames();
+            };
+            _swPcgw.CheckedChanged += (_, _) =>
+            {
+                if (_loadingSettings) return;
+                _engine.SetAutoHdrForPcgw(_swPcgw.Checked);
                 RebuildGames();
             };
             _swRenoDx.CheckedChanged += async (_, _) =>
@@ -1092,6 +1130,9 @@ namespace SmartHdrManager
             _renoDxCount.Text = renoDx == 0 ? "No games with the RenoDX add-on found"
                               : renoDx == 1 ? "RenoDX add-on found in 1 game"
                               : $"RenoDX add-on found in {renoDx} games";
+
+            var pcgw = _engine.PcgwCounts();
+            _pcgwCount.Text = pcgw.Checked == 0 ? "Not checked yet" : $"{pcgw.Hdr} of {pcgw.Checked} games support HDR";
         }
 
         /// <summary>
@@ -2382,6 +2423,7 @@ namespace SmartHdrManager
                 UpdateScanDescription();
                 _swShowOthers.Checked = _engine.Read(c => c.ShowOtherPrograms);
                 _swRenoDx.Checked = _engine.Read(c => c.AutoHdrForRenoDx);
+                _swPcgw.Checked = _engine.Read(c => c.AutoHdrForPcgw);
                 _minimumHdr.Value = _engine.Read(c => c.MinimumHdrSeconds);
                 _hotkeyChoice.SelectedIndex = Math.Max(0, Array.IndexOf(HotkeyModes, _engine.Read(c => HotkeySettings.Normalize(c.HotkeyModifier))));
 
