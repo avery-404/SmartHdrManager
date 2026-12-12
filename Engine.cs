@@ -3795,6 +3795,7 @@ namespace SmartHdrManager
             c.HdrVideoKeywords ??= new List<string>();
             c.ForceSdrApps ??= new List<string>();
             c.SelectedMonitors ??= new List<string>();
+            c.GameMonitors ??= new Dictionary<string, string>();
             c.LibraryGames ??= new List<LibraryGame>();
             c.HdrPlayerPaths ??= new List<string>();
             c.RenoDxManualOff ??= new List<string>();

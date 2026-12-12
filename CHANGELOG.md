@@ -2,7 +2,7 @@
 
 ## AutoHDR fork – unreleased
 
-- 遊戲與其他非影片來源跟著自己的視窗切 HDR（`GameFollow.cs`）；視窗出現前先開主螢幕。/ Games and other non-video sources follow their own window (`GameFollow.cs`); until the window appears, the primary screen is used.
+- 遊戲與其他非影片來源跟著自己的視窗切 HDR（`GameFollow.cs`）；記住每款遊戲上次在哪台螢幕。/ Games and other non-video sources follow their own window (`GameFollow.cs`); each game's last screen is remembered.
 - 「Launch with HDR」勾多台螢幕時只等一台。/ "Launch with HDR" waits for one screen when several are turned on.
 - 拿掉程式內更新與每週檢查。/ In-app updates and the weekly check are removed.
 

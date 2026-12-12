@@ -44,11 +44,11 @@ namespace SmartHdrManager
                 : s.Browsers.Contains(procName) || s.LocalPlayers.Contains(procName) ? "front:" + procName
                 : null;
 
-            // 2. 換了來源：重新判斷。視窗出現前一律先猜主螢幕（下面第 3 步），看到視窗在別台再搬過去
+            // 2. 換了來源：遊戲先用「上次玩這款時的螢幕」當猜測值（很多遊戲啟動時才偵測 HDR，要在視窗出現前就開對）
             if (source != null && !string.Equals(source, _followSource, StringComparison.OrdinalIgnoreCase))
             {
                 _followSource = source;
-                _followKey = null;
+                _followKey = game != null ? RememberedMonitor(game) : null;
                 _followSeen = false;
                 _followPendingKey = null;
                 _followMoved = false;
@@ -73,7 +73,7 @@ namespace SmartHdrManager
 
                 // 還沒看到視窗（遊戲載入中、最小化），或原本那台被拔掉：用猜測值（主螢幕優先）
                 if (_followKey == null || !allowed.Contains(_followKey))
-                    _followKey = GuessMonitor(s.Monitors);
+                    _followKey = GuessMonitor(s.Monitors, game != null ? RememberedMonitor(game) : null);
             }
 
             if (_followAllowedCount <= 1 || _followKey == null) return null;
@@ -106,6 +106,7 @@ namespace SmartHdrManager
 
             _followKey = seen;
             _followSeen = true;
+            if (game != null) RememberMonitor(game, seen);
         }
 
         /// <summary>沒有任何來源需要 HDR 而且 HDR 已經關了：下一款遊戲重新判斷。</summary>
@@ -160,13 +161,25 @@ namespace SmartHdrManager
             return map;
         }
 
+        // ---- 記住每款遊戲上次在哪一台螢幕（存在 config.json 的 GameMonitors） ----
+
+        private string? RememberedMonitor(string game) =>
+            Read(c => c.GameMonitors.TryGetValue(game.ToLowerInvariant(), out var key) ? key : null);
+
+        private void RememberMonitor(string game, string key)
+        {
+            if (string.Equals(RememberedMonitor(game), key, StringComparison.OrdinalIgnoreCase)) return;
+            Update(c => c.GameMonitors[game.ToLowerInvariant()] = key);
+        }
+
         /// <summary>
-        /// 還不知道視窗在哪時要切哪一台：主螢幕；主螢幕沒勾就用勾選清單的第一台。
+        /// 還不知道視窗在哪時要切哪一台：記得的螢幕 > 主螢幕 > 勾選清單的第一台。
         /// Launcher（Launch with HDR）也用同一套，兩邊才會等同一台。
         /// </summary>
-        internal static string? GuessMonitor(MonitorFilter enabled)
+        internal static string? GuessMonitor(MonitorFilter enabled, string? remembered)
         {
             var allowed = HdrController.ResolveTargetKeys(enabled);
+            if (remembered != null && allowed.Contains(remembered)) return remembered;
             var primary = HdrController.ResolveTargetKeys(new MonitorFilter(true, null));
             return primary.FirstOrDefault(allowed.Contains) ?? allowed.FirstOrDefault();
         }
