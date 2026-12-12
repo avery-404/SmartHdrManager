@@ -352,7 +352,7 @@ namespace SmartHdrManager
                         var enabled = new MonitorFilter(c.OnlyPrimaryMonitor, c.SelectedMonitors);
                         // AutoHDR：勾了多台時，和主程式用同一套猜測（主螢幕優先），只處理那一台
                         if (HdrController.ResolveTargetKeys(enabled).Count <= 1) return enabled;
-                        string? key = HdrEngine.GuessMonitor(enabled, null);
+                        string? key = HdrEngine.GuessMonitor(enabled);
                         return key == null ? enabled : new MonitorFilter(true, new[] { key });
                     }
                 }

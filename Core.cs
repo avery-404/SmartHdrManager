@@ -95,9 +95,6 @@ namespace SmartHdrManager
         // Monitors to switch, by Windows device path. Empty = use OnlyPrimaryMonitor (primary only / all monitors).
         public List<string> SelectedMonitors { get; set; } = new();
 
-        // AutoHDR：每款遊戲上次在哪一台螢幕（行程名稱 -> 螢幕裝置路徑），遊戲視窗出現前先開那一台（GameFollow.cs）
-        public Dictionary<string, string> GameMonitors { get; set; } = new();
-
         // Per-game options, keyed by process name (lower case)
         public Dictionary<string, GameOptions> PerGameOptions { get; set; } = new();
 
