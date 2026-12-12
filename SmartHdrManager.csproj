@@ -44,4 +44,12 @@
     <AssemblyMetadata Include="BuildFlavor" Value="small" Condition="'$(SelfContained)' != 'true'" />
   </ItemGroup>
 
+  <!-- AutoHDR：自己編譯時也把腳本和說明放在 exe 旁邊（原版只有下載包才附） -->
+  <ItemGroup>
+    <None Update="SmartHdrManager_YouTube.user.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="README.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
