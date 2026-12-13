@@ -9,6 +9,7 @@
 - Netflix 等串流 app 開著就先切 HDR（`StreamingApps.cs`）。/ HDR is switched on as soon as a streaming app such as Netflix is open.
 - 「相片」開著 HDR 圖片時切 HDR（`HdrImages.cs`）。/ HDR is switched on while Photos shows an HDR image.
 - 拿掉程式內更新與每週檢查。/ In-app updates and the weekly check are removed.
+- PCGamingWiki 查詢每 20 款存一次，中途斷線不會整批重查。/ PCGamingWiki lookups are saved every 20 games, so a dropped connection no longer throws away the whole run.
 
 ## 3.0.1 – 2026-11
 

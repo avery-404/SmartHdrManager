@@ -13,6 +13,7 @@ namespace SmartHdrManager
     public sealed partial class HdrEngine
     {
         private const int PcgwRefreshDays = 7;
+        private const int PcgwGamesPerSave = 20;  // 每查完這麼多款就存一次，斷線時只丟最後一批
         private int _pcgwBusy;                 // 1 = 查詢中，避免重複查
         private Timer? _pcgwTimer;             // 程式長時間開著時定期檢查有沒有過期
 
@@ -78,21 +79,39 @@ namespace SmartHdrManager
             }
             if (due.Count == 0) return;
 
-            var found = await PcgwClient.LookupAsync(due, CancellationToken.None);   // 網路，不持有鎖
-
-            lock (Sync)
+            // 分批查、每批查完就存。原本整份清單查完才存，中途斷線或網站回錯誤就整批丟掉，
+            // 下次又從頭查起；遊戲多時可能永遠查不完。現在斷在哪一批，之前的結果都已經存好。
+            var hdr = new List<string>();
+            var unknown = new List<string>();
+            int done = 0;
+            string? stoppedBy = null;
+            foreach (var batch in due.Chunk(PcgwGamesPerSave))
             {
-                foreach (var (id, name) in due)
-                    if (found.TryGetValue(id, out var r))
-                        Config.PcgwHdr[id] = new PcgwEntry { Name = name, Hdr = r.Hdr, Page = r.Page, CheckedUtc = DateTime.UtcNow };
-                InvalidateSnapshot();
-                Save();
+                Dictionary<string, PcgwResult> found;
+                try { found = await PcgwClient.LookupAsync(batch, CancellationToken.None); }   // 網路，不持有鎖
+                catch (Exception ex) { stoppedBy = ex.Message; break; }
+
+                lock (Sync)
+                {
+                    foreach (var (id, name) in batch)
+                        if (found.TryGetValue(id, out var r))
+                            Config.PcgwHdr[id] = new PcgwEntry { Name = name, Hdr = r.Hdr, Page = r.Page, CheckedUtc = DateTime.UtcNow };
+                    InvalidateSnapshot();
+                    Save();
+                }
+                done += batch.Length;
+                hdr.AddRange(batch.Where(g => found.TryGetValue(g.Id, out var r) && PcgwClient.IsHdr(r.Hdr)).Select(g => g.Name));
+                unknown.AddRange(batch.Where(g => !found.TryGetValue(g.Id, out var r) || r.Hdr.Length == 0).Select(g => g.Name));
             }
-            var hdr = due.Where(g => found.TryGetValue(g.Id, out var r) && PcgwClient.IsHdr(r.Hdr)).Select(g => g.Name).ToList();
-            var unknown = due.Where(g => !found.TryGetValue(g.Id, out var r) || r.Hdr.Length == 0).Select(g => g.Name).ToList();
-            Log("SCAN", $"PCGamingWiki: {due.Count} games checked, {hdr.Count} support HDR: {string.Join(", ", hdr)}" +
-                        (unknown.Count > 0 ? $". Not found: {string.Join(", ", unknown)}" : string.Empty));
-            LibraryChanged?.Invoke(this, EventArgs.Empty);
+
+            if (done > 0)
+            {
+                Log("SCAN", $"PCGamingWiki: {done} games checked, {hdr.Count} support HDR: {string.Join(", ", hdr)}" +
+                            (unknown.Count > 0 ? $". Not found: {string.Join(", ", unknown)}" : string.Empty));
+                LibraryChanged?.Invoke(this, EventArgs.Empty);
+            }
+            if (stoppedBy != null)
+                Log("SCAN", $"PCGamingWiki lookup stopped after {done} of {due.Count} games, the rest will be tried later: {stoppedBy}");
         }
     }
 }
