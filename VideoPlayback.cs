@@ -274,8 +274,6 @@ namespace SmartHdrManager
             public const uint MONITOR_DEFAULTTONEAREST = 2;
             private const int DWMWA_CLOAKED = 14;
 
-            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
-            [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
 
             public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
             [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -284,23 +282,18 @@ namespace SmartHdrManager
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
             [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
             [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
-            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
             [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
-            [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO info);
             [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out int value, int size);
 
             /// <summary>Windows on another virtual desktop and suspended UWP windows are "visible" but cloaked.</summary>
             public static bool IsCloaked(IntPtr hWnd) =>
                 DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
 
-            public static bool IsFullscreen(IntPtr hWnd)
-            {
-                if (!GetWindowRect(hWnd, out RECT r)) return false;
-                var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-                if (!GetMonitorInfo(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), ref mi)) return false;
-                return r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top &&
-                       r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
-            }
+            /// <summary>
+            /// AutoHDR：和前景視窗共用同一套判斷（Fullscreen.cs 的 <see cref="FullscreenDetector"/>）。
+            /// 最大化的瀏覽器即使因為工作列隱藏而蓋滿螢幕，也不再算全螢幕；F11 與網頁影片全螢幕仍然算。
+            /// </summary>
+            public static bool IsFullscreen(IntPtr hWnd) => FullscreenDetector.IsFullscreen(hWnd);
         }
     }
 

@@ -1312,15 +1312,11 @@ namespace SmartHdrManager
         /// <summary>The monitor (HMONITOR) of the window in front.</summary>
         public static IntPtr ForegroundMonitor() => MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST);
 
-        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
-        [StructLayout(LayoutKind.Sequential)] private struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
 
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder strText, int maxCount);
-        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
-        [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
         [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
 
         private const uint MONITOR_DEFAULTTONEAREST = 2;
@@ -1437,20 +1433,11 @@ namespace SmartHdrManager
             return (processName, title, isFullscreen, (int)pid);
         }
 
-        private static bool IsWindowFullscreen(IntPtr hWnd)
-        {
-            if (!GetWindowRect(hWnd, out RECT winRect)) return false;
-
-            IntPtr hMonitor = MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST);
-            var monInfo = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-            if (!GetMonitorInfo(hMonitor, ref monInfo)) return false;
-
-            int winWidth = winRect.Right - winRect.Left;
-            int winHeight = winRect.Bottom - winRect.Top;
-            int monWidth = monInfo.rcMonitor.Right - monInfo.rcMonitor.Left;
-            int monHeight = monInfo.rcMonitor.Bottom - monInfo.rcMonitor.Top;
-            return winWidth >= monWidth && winHeight >= monHeight;
-        }
+        /// <summary>
+        /// AutoHDR：改用 <see cref="FullscreenDetector"/>（Fullscreen.cs）。原本只比「視窗大小 >= 螢幕大小」，
+        /// 工作列被隱藏時最大化的瀏覽器也會蓋滿螢幕而被誤當成全螢幕；新判斷看視窗本身是否最大化、有沒有標題列或邊框。
+        /// </summary>
+        private static bool IsWindowFullscreen(IntPtr hWnd) => FullscreenDetector.IsFullscreen(hWnd);
 
         private const int WM_DISPLAYCHANGE = 0x007E;
         private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);

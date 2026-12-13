@@ -8,7 +8,7 @@ Smart HDR Manager: a Windows-only WinForms tray app (.NET 10, `net10.0-windows`,
 
 ## Commands
 
-There are no tests and no linter configured; verification is building and running the app.
+There is no linter. Unit tests exist only for logic without Windows dependencies (`tests/ColorProfileTests`, `tests/FullscreenTests`: `dotnet run --project tests/FullscreenTests`); everything else is verified by building and running the app.
 
 ```powershell
 dotnet build                      # debug build

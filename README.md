@@ -215,6 +215,7 @@ With **Settings › Videos / RTX Video HDR › HDR for videos**, the app turns H
 - **Smart** – HDR videos, plus SDR videos when RTX Video HDR is switched on in the NVIDIA App.
 - **HDR only** – only real HDR videos. **Always** – every video.
 - **When:** *Full screen* (recommended) or *Any* (also windowed).
+  *Full screen* means a window without a title bar or frame that covers its screen: browser video full screen, F11, a player's full screen, a borderless or exclusive game. A maximized window is never full screen, even when the taskbar is hidden (auto-hide or a script) and the window covers the whole screen.
 - **Wait after the video stops:** 0 s up to 5 minutes. Pausing does not switch HDR off with browser script 3.1 (it keeps the marker for up to 10 minutes while the paused video's tab is visible); for video players, choose a longer delay if you pause often.
 - **One video should stay in SDR:** tray menu › **SDR for this video** (or the `+ I` shortcut with the browser / player in front). Other and later videos switch as usual.
 - **Video players:** detects players started normally. For RTX Video HDR in players, starting them with HDR works better (see above). Per player: *Apps › Video players* (Auto / HDR only / Off).
