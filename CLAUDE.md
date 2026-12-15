@@ -48,5 +48,5 @@ The app is a background decision engine plus a lazily created settings window:
 
 - Anti-cheat safety is a stated product promise: only read process names/paths/window titles (and player command lines); never touch game memory or inject.
 - No network access except the explicit update check (api.github.com / github.com); no telemetry.
-- Persistent state: `%AppData%\SmartHdrManager\config.json` (or next to the exe with `portable.txt`), log in `%LocalAppData%\SmartHdrManager\log.txt`. Every engine decision is logged with a category tag (INFO, HINT, MANUAL, UPDATE, COLOR, …); the README's troubleshooting relies on those log lines, so keep them informative when changing behaviour.
+- Persistent state: `%AppData%\SmartHdrManager\config.json` (or next to the exe with `portable.txt`), log in `%LocalAppData%\SmartHdrManager\log.txt` (or next to the exe in portable mode). Every engine decision is logged with a category tag (INFO, HINT, MANUAL, UPDATE, COLOR, …); the README's troubleshooting relies on those log lines, so keep them informative when changing behaviour.
 - Windows-only P/Invoke code assumes a 64-bit process (`GetWindowLongPtr`); the csproj sets `PlatformTarget` accordingly.

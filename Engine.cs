@@ -68,8 +68,15 @@ namespace SmartHdrManager
         public static readonly string ConfigPath = IsPortable
             ? LegacyConfigPath
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SmartHdrManager", "config.json");
-        public static readonly string LogPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartHdrManager", "log.txt");
+
+        // 記錄檔路徑：portable 模式放在程式旁邊（和 config.json 一樣由 IsPortable 決定），非 portable 維持
+        // %LocalAppData%\SmartHdrManager\log.txt。原因：以排程工作（最高權限）執行的行程寫 AppData 的 log.txt
+        // 一直被拒（UnauthorizedAccessException，原因未明），而 H: 槽寫入已證實正常，所以 portable 時改放程式旁。
+        // 注意：這是 static readonly 欄位，初始化順序很重要，必須排在 IsPortable 之後，否則 IsPortable 還是 false。
+        // 舊的 log.old.txt 旋轉是用 ChangeExtension，會自動跟著 LogPath 走。
+        public static readonly string LogPath = IsPortable
+            ? Path.Combine(AppContext.BaseDirectory, "log.txt")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartHdrManager", "log.txt");
 
         private const int ProcessScanIntervalMs = 1000;   // how often running processes are checked for HDR games
         private const int HdrRequeryIntervalMs = 2000;    // how often the real HDR state is re-read from Windows
@@ -3942,7 +3949,7 @@ namespace SmartHdrManager
         }
 
         // ------------------------------------------------------------------
-        // Logging (memory ring buffer for the Log tab + %LocalAppData%\SmartHdrManager\log.txt)
+        // Logging (memory ring buffer for the Log tab + LogPath: portable 時是程式旁邊的 log.txt，否則 %LocalAppData%\SmartHdrManager\log.txt)
         // ------------------------------------------------------------------
         public void Log(string tag, string message)
         {

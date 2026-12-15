@@ -78,7 +78,7 @@ Requirements: Windows 10 or 11 (64-bit) and an HDR-capable monitor with HDR avai
 
 **Updating:** from 2.6 on, *Settings › Updates › Check for updates* installs a new version with one click (the download is checked against the release's SHA256 checksums first). By hand: exit the app (tray icon › Exit), replace the files in your folder with the new ones and start it again. Your settings and game list are kept. (If you unzip to a new folder instead, start the new exe once – "Start with Windows" and the "(with HDR)" player entries are moved to it automatically.)
 
-Settings are stored in `%AppData%\SmartHdrManager\config.json`, the log in `%LocalAppData%\SmartHdrManager\log.txt` (the older part moves to `log.old.txt`, both stay small).
+Settings are stored in `%AppData%\SmartHdrManager\config.json` (or next to the exe with `portable.txt`), the log in `%LocalAppData%\SmartHdrManager\log.txt` (or next to the exe in portable mode; the older part moves to `log.old.txt`, both stay small).
 **Portable mode:** put an empty file named `portable.txt` next to the exe, and the settings are kept in that folder instead.
 **Window size and position:** the main window and its dialogs can be resized and remember where you left them, also after a restart (stored in `config.json`). If that place is no longer on a screen – for example a monitor was disconnected – the window opens in the middle of the main screen.
 
