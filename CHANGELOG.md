@@ -11,6 +11,7 @@
 - 拿掉程式內更新與每週檢查。/ In-app updates and the weekly check are removed.
 - PCGamingWiki 查詢每 20 款存一次，中途斷線不會整批重查。/ PCGamingWiki lookups are saved every 20 games, so a dropped connection no longer throws away the whole run.
 - 最大化的視窗不再被當成全螢幕：工作列自動隱藏或被腳本藏起來時，最大化的瀏覽器會蓋滿螢幕，原本「只在全螢幕」也會開 HDR。現在看視窗本身：有標題列或邊框的最大化視窗不算，無邊框且蓋滿螢幕才算（`Fullscreen.cs`）。/ A maximized window no longer counts as full screen: with the taskbar hidden (auto-hide or a script) a maximized browser covers the screen, so "Full screen" videos switched HDR on. The window itself now decides: a maximized window with a title bar or frame never counts, only a frameless window covering its screen does.
+- 記錄檔寫入失敗的診斷：`log.txt` 寫不進去時，例外（時間、型別、訊息、`LogPath`）改寫到程式資料夾的 `log-error.txt`，寫不進去再試暫存資料夾的 `SmartHdrManager-log-error.txt`；同一種錯誤訊息只寫一次，診斷本身不再丟例外。/ Diagnostics for log write failures: when `log.txt` cannot be written, the exception (time, type, message, `LogPath`) goes to `log-error.txt` next to the exe, or `SmartHdrManager-log-error.txt` in the temp folder if that fails too; each distinct error message is written once and the diagnostics never throw.
 
 ## 3.0.1 – 2026-11
 

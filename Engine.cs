@@ -3962,6 +3962,46 @@ namespace SmartHdrManager
         private static int _fileLogWrites;
         private const long MaxLogBytes = 2_000_000;
 
+        // 已經寫過的 log 錯誤訊息（去重用）：同一種錯誤訊息只寫一次，避免每次都寫而把診斷檔洗爆
+        private static readonly HashSet<string> _logErrorSeen = new();
+        // 保護 _logErrorSeen 的鎖（與 FileLogLock 分開，避免在 catch 區塊內再次進出同一個鎖）
+        private static readonly object _logErrorSeenLock = new();
+
+        /// <summary>把 log.txt 寫入失敗的例外抄到診斷檔；同一種錯誤訊息只寫一次，本身絕不再丟例外。</summary>
+        private static void ReportLogError(Exception ex)
+        {
+            try
+            {
+                // 同一種錯誤訊息（以 Message 判斷）只寫第一次，之後直接略過
+                lock (_logErrorSeenLock)
+                {
+                    if (!_logErrorSeen.Add(ex.Message ?? string.Empty)) return;
+                }
+
+                // 例外原文：時間、型別、訊息、以及原本要寫入的 LogPath
+                string text =
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex.GetType().FullName}: {ex.Message}{Environment.NewLine}" +
+                    $"LogPath: {LogPath}{Environment.NewLine}" +
+                    $"{ex}{Environment.NewLine}{Environment.NewLine}";
+
+                // 先試程式所在資料夾的 log-error.txt
+                try
+                {
+                    File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "log-error.txt"), text);
+                    return;
+                }
+                catch { }
+
+                // 程式資料夾也寫不進去時，再試系統暫存資料夾
+                try
+                {
+                    File.AppendAllText(Path.Combine(Path.GetTempPath(), "SmartHdrManager-log-error.txt"), text);
+                }
+                catch { }   // 仍失敗就放棄，不可再丟例外
+            }
+            catch { }       // 連診斷本身出錯也吞掉，確保 WriteFileLog 永遠不影響主程式
+        }
+
         public static void WriteFileLog(string line)
         {
             try
@@ -3974,7 +4014,11 @@ namespace SmartHdrManager
                     File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd} {line}{Environment.NewLine}");
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // 原本這裡是空的 catch，會把寫檔失敗完全吞掉；改為把例外寫到診斷檔以找出原因
+                ReportLogError(ex);
+            }
         }
 
         /// <summary>Returns log lines added since <paramref name="cursor"/> and advances the cursor.</summary>
