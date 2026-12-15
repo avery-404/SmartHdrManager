@@ -1058,8 +1058,18 @@ namespace SmartHdrManager
         /// <summary>Windows 11 24H2 is build 26100; the new HDR requests exist from there on.</summary>
         private static readonly bool IsWindows24H2OrNewer = Environment.OSVersion.Version.Build >= 26100;
 
-        /// <summary>Switches HDR on one display with the same API that reported its state.</summary>
-        private static int SetHdrOnDisplay(LUID adapterId, uint targetId, bool enable, bool useNewApi)
+        // AutoHDR：切換間隔保護。HDR 開與關連續太快（例如影片或遊戲視窗一閃、桌面與遊戲來回切），
+        // 螢幕會黑屏很久或讓 Windows 顯示設定跑掉，所以同一台螢幕兩次真正送出 SET 至少間隔 5 秒。
+        // 不論成功失敗、不論開或關都算一次；用單調遞增的 TickCount64 計時，避免系統時間被調整影響。
+        private const int MinSwitchGapMs = 5000;
+        private static readonly Dictionary<string, long> _lastSwitchTick = new();
+        private static readonly object _switchGapLock = new object();
+
+        // 診斷記錄在程式執行期間最多寫 5 次，避免一直失敗時把 log 洗爆
+        private static int _diagnosticsLogged;
+
+        // 診斷用「新執行緒重試」不套用間隔保護、也不更新 _lastSwitchTick，直接呼叫底層 P/Invoke。
+        private static int SetHdrOnDisplayRaw(LUID adapterId, uint targetId, bool enable, bool useNewApi)
         {
             if (useNewApi)
             {
@@ -1079,6 +1089,82 @@ namespace SmartHdrManager
             legacy.header.id = targetId;
             legacy.enableAdvancedColor = enable ? 1u : 0u;
             return DisplayConfigSetDeviceInfo(ref legacy);
+        }
+
+        // static 類別沒有 HdrEngine 實例的 Log 方法，直接使用既有的靜態寫檔入口，格式和 Engine.Log 相同。
+        private static void WriteLog(string tag, string message)
+        {
+            try
+            {
+                HdrEngine.WriteFileLog($"[{DateTime.Now:HH:mm:ss}] {tag,-6} {message}");
+            }
+            catch { }   // 記錄失敗不可影響 HDR 切換
+        }
+
+        // 切換間隔保護的 key：adapter LUID（LowPart / HighPart）+ targetId，同一台螢幕才共用時間戳
+        private static string SwitchKey(LUID adapterId, uint targetId)
+            => $"{adapterId.LowPart:X8}:{adapterId.HighPart:X8}:{targetId}";
+
+        /// <summary>Switches HDR on one display with the same API that reported its state.</summary>
+        private static int SetHdrOnDisplay(LUID adapterId, uint targetId, bool enable, bool useNewApi)
+        {
+            // 先看距離上次真正送出 SET 過了多久；不到 MinSwitchGapMs 就睡到補足為止（最多睡 5 秒）。
+            string key = SwitchKey(adapterId, targetId);
+            int waitMs = 0;
+            lock (_switchGapLock)
+            {
+                if (_lastSwitchTick.TryGetValue(key, out long last))
+                {
+                    long elapsed = Environment.TickCount64 - last;
+                    if (elapsed >= 0 && elapsed < MinSwitchGapMs)
+                        waitMs = (int)(MinSwitchGapMs - elapsed);
+                }
+            }
+            if (waitMs > 0)
+            {
+                waitMs = Math.Min(waitMs, MinSwitchGapMs);   // 保險：最多只睡 5 秒
+                if (waitMs > 500)
+                    WriteLog("INFO", $"{key} 距離上次切換太近，等 {waitMs} ms 再切");
+                Thread.Sleep(waitMs);
+            }
+
+            int result = SetHdrOnDisplayRaw(adapterId, targetId, enable, useNewApi);
+
+            // 不論成功失敗都更新時間戳，避免失敗後立刻又重試
+            lock (_switchGapLock)
+            {
+                _lastSwitchTick[key] = Environment.TickCount64;
+            }
+            return result;
+        }
+
+        // 診斷用：在新的一條 STA 背景執行緒上再呼叫一次同一個底層 SET，最多等 2 秒。
+        // 只回傳結果碼字串（逾時寫 timeout），絕不影響原本的成敗判斷。
+        private static string RetrySetHdrOnNewStaThread(LUID adapterId, uint targetId, bool enable, bool useNewApi)
+        {
+            string result = "not-started";
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    result = SetHdrOnDisplayRaw(adapterId, targetId, enable, useNewApi).ToString();
+                }
+                catch (Exception ex)
+                {
+                    result = $"ex({ex.HResult & 0xFFFF})";
+                }
+            });
+            t.IsBackground = true;   // 卡住也不阻止程式結束
+            try
+            {
+                t.SetApartmentState(ApartmentState.STA);
+            }
+            catch
+            {
+                // 設定 STA 失敗仍照常重試（只記錄，不影響主流程）
+            }
+            t.Start();
+            return t.Join(2000) ? result : "timeout";
         }
 
         public static string LastError { get; private set; } = string.Empty;
@@ -1187,6 +1273,23 @@ namespace SmartHdrManager
                         {
                             anyFailed = true;
                             LastError = $"DisplayConfigSetDeviceInfo failed (code {res})";
+
+                            // AutoHDR 診斷：失敗當下記錄執行環境（pid、權杖、工作階段、桌面、前景視窗、Job），
+                            // 並用一條新的 STA 執行緒再試一次同一參數，看是否為執行緒/執行緒公寓差異造成。
+                            // 同一個程式執行期間最多記 5 次；重試結果只附在記錄裡，不當成成功處理。
+                            if (Interlocked.Increment(ref _diagnosticsLogged) <= 5)
+                            {
+                                try
+                                {
+                                    string diag = HdrDiagnostics.Describe();
+                                    string retry = RetrySetHdrOnNewStaThread(path.targetInfo.adapterId, path.targetInfo.id, enableHdr, newApi);
+                                    WriteLog("ERROR", $"HDR診斷 {diag}; 新執行緒重試={retry}");
+                                }
+                                catch (Exception ex)
+                                {
+                                    WriteLog("ERROR", $"HDR診斷 取得失敗 ({ex.HResult & 0xFFFF})");
+                                }
+                            }
                         }
                     }
                 }

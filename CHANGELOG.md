@@ -2,6 +2,8 @@
 
 ## AutoHDR fork – unreleased
 
+- HDR 切換失敗（`DisplayConfigSetDeviceInfo` 回非 0）時記錄執行環境診斷（pid、執行緒與公寓狀態、權杖提權與完整性等級、工作階段、桌面/視窗站、前景視窗、Job），並在新的 STA 背景執行緒重試一次作為二分法；同一行程最多記 5 次，重試只記錄不改變成敗（`HdrDiagnostics.cs`、`Core.cs`）。/ When an HDR switch fails (`DisplayConfigSetDeviceInfo` returns non-zero), log an execution-environment diagnostic (pid, thread and apartment state, token elevation and integrity, session, desktop/window station, foreground window, job) and retry once on a new STA background thread as a bisect; at most 5 entries per process, and the retry is only logged without changing the result (`HdrDiagnostics.cs`, `Core.cs`).
+- 同一台螢幕兩次真正切換 HDR 之間至少間隔 5 秒（`MinSwitchGapMs`，不論開關成敗都計），太近就等待補足，避免連續快速切換造成黑屏很久或顯示設定跑掉；等待超過 500 ms 會記一行 INFO，診斷用的新執行緒重試不套用此保護（`Core.cs`）。/ At least 5 seconds between two real HDR switches on the same display (`MinSwitchGapMs`, counted for on/off and success/failure alike); wait out the remainder to avoid long black screens or broken display settings from rapid on/off, log an INFO line when waiting over 500 ms, and do not apply the guard to the diagnostic retry thread (`Core.cs`).
 - 遊戲與其他非影片來源跟著自己的視窗切 HDR（`GameFollow.cs`）；記住每款遊戲上次在哪台螢幕。/ Games and other non-video sources follow their own window (`GameFollow.cs`); each game's last screen is remembered.
 - 「Launch with HDR」勾多台螢幕時只等一台。/ "Launch with HDR" waits for one screen when several are turned on.
 - 依 PCGamingWiki 自動讓支援 HDR 的遊戲用 HDR（PcgwClient.cs、PcgwHdr.cs）。/ Games PCGamingWiki lists with native HDR use HDR automatically.
